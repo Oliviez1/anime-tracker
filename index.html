@@ -1915,6 +1915,25 @@ img,video,iframe,svg{max-width:100%}
   .modal-box,.pe-box,.auth-box,.palette{max-width:100%}
   .nav-search-results{position:fixed;left:10px;right:10px;top:calc(var(--nav-h) + 6px);width:auto;max-width:none}
 }
+
+/* ===== FINITIONS MOBILE ===== */
+@media(max-width:900px){
+  /* ceinture de sécurité iOS : une rangée défilante ne peut JAMAIS élargir la page */
+  .row-scroll,.continue-row,.sched-days,.format-pills,.ml-tabs,.cat-genres,.dx-nav,.mychips,.sub-tabs,.lb-tabs,.tw-tabs,.tw-mtabs{contain:inline-size}
+  .sub-tabs,.dx-nav,.tw-tabs{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .cat-tool{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cat-search{grid-column:1/-1}
+  .cat-tool>.cat-sel{min-width:0}
+  .cat-tool>#catAdvBtn{grid-column:1/-1}
+  .cat-adv.open{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cat-adv .chk{grid-column:1/-1}
+  .profile-stats-grid>:last-child:nth-child(odd){grid-column:1/-1}
+  .next-ep-banner{border:1px solid rgba(79,209,165,.45);border-left:3px solid var(--green);border-radius:12px;background:rgba(79,209,165,.07)}
+  .info-row{padding:9px 0}
+  .hero-content{padding-right:4px}
+  .section-header{flex-wrap:nowrap}
+  .section-actions .row-arrow{display:none}
+}
 </style>
 </head>
 <body>
