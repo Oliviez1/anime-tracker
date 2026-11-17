@@ -2,7 +2,7 @@
 <html data-theme="light" lang="fr">
 <head>
 <meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+<meta content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" name="viewport"/>
 <meta name="theme-color" content="#f6f1e4"/>
 <meta name="description" content="Kakusu — suis, note et organise tous tes animés."/>
 <title>Kakusu — Ton univers anime</title>
@@ -1873,6 +1873,47 @@ body{background:
   .bn-item:active .bn-ic{transform:scale(.9)}
   .main{padding-bottom:78px}
   .toasts,.to-top{bottom:78px}
+}
+
+/* ===== VERROUILLAGE MOBILE : aucun débordement, pas de zoom, texte adapté ===== */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;max-width:100%;overflow-x:hidden;overflow-x:clip}
+body{max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
+img,video,iframe,svg{max-width:100%}
+.main,.page,.section,.ml-wrap,.cat-wrap,.cat-head,.list-page-body,.detail-body>*,.dx-body>*,.profile-body>*,.tw-grid>*,.tw-pane,.tw-main,.ml-hero-in>*,.hero-content,.detail-hero-info{min-width:0;max-width:100%}
+.detail-body,.detail-body.dx-body{grid-template-columns:minmax(0,1fr) 340px}
+.dx-sec .detail-synopsis,.detail-synopsis,.dx-sec p{overflow-wrap:anywhere;word-break:normal}
+@media(max-width:1000px){.detail-body,.detail-body.dx-body{grid-template-columns:minmax(0,1fr)!important}}
+@media(max-width:900px){
+  html,body{touch-action:pan-y;width:100%}
+  .page{width:100%;overflow-x:clip}
+  /* fiche animé */
+  .detail-hero.dx-hero{width:100%;overflow:hidden}
+  .dx-hero .detail-hero-content{width:100%;max-width:100%}
+  .dx-hero .detail-hero-info{width:100%}
+  .dx-hero .detail-title{font-size:clamp(1.5rem,7vw,2rem);overflow-wrap:anywhere}
+  .dx-hero .detail-meta-row{font-size:.8rem}
+  .dx-stamp{top:calc(var(--nav-h) + 6px);right:14px;bottom:auto;transform:scale(.55) rotate(3deg);transform-origin:top right}
+  .dx-back{top:calc(var(--nav-h) + 10px)}
+  .detail-cta-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .detail-cta-row>*{width:100%;padding:12px 8px;font-size:.82rem;justify-content:center;text-align:center}
+  .detail-cta-row>*:first-child{grid-column:1/-1}
+  .detail-genre-tag{font-size:.72rem;padding:4px 11px}
+  .dx-stats{width:100%;max-width:100%}
+  .dx-nav{max-width:100%;overflow-x:auto}
+  .dx-sec{margin-bottom:28px}
+  .dx-sec .detail-section-title{font-size:1.1rem;flex-wrap:wrap;gap:8px}
+  .dx-sec .detail-synopsis{font-size:.95rem;line-height:1.7;max-width:100%;padding-left:12px;margin-bottom:10px}
+  .trailer-embed{width:100%;max-width:100%}
+  .dx-side{width:100%}
+  .info-card,.tracking-card{max-width:100%}
+  /* sécurité : rangées horizontales ne doivent jamais élargir la page */
+  .row-scroll,.continue-row,.sched-days,.format-pills,.ml-tabs,.cat-genres,.dx-nav,.mychips{max-width:100vw;overscroll-behavior-x:contain}
+  /* tous les textes longs passent à la ligne */
+  .card-title,.ml-name,.cc-title,.sched-title{overflow-wrap:anywhere}
+  .hero-title,.page-header-title,.profile-pseudo,.ml-title{overflow-wrap:anywhere}
+  .ml-hero-in,.profile-hero-content{max-width:100%}
+  .modal-box,.pe-box,.auth-box,.palette{max-width:100%}
+  .nav-search-results{position:fixed;left:10px;right:10px;top:calc(var(--nav-h) + 6px);width:auto;max-width:none}
 }
 </style>
 </head>
