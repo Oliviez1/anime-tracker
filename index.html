@@ -5,15 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0b0f">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Kakusu : suis tes animés et partage-les avec tes amis.">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Kakusu</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%233d4cff'/%3E%3Cpath d='M11 8v16M22 8l-9 9M16 14l7 10' stroke='%23fff' stroke-width='3.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://graphql.anilist.co" crossorigin>
+<link rel="preconnect" href="https://s4.anilist.co" crossorigin>
+<meta property="og:title" content="Kakusu">
+<meta property="og:description" content="Suis tes animés et partage-les avec tes amis.">
+<meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script>try{if(localStorage.getItem('kakusu_theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('kakusu_theme');if(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.dataset.theme='light'}catch(e){}</script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -306,6 +312,18 @@ label.lbl>.field{font-size:.86rem;font-weight:500;color:var(--text)}
 .seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.2)}
 .error{color:var(--red);font-size:.82rem;min-height:1.2em;text-align:center}
 
+/* ---------- finitions ---------- */
+button,a,.chip,.day,.tile{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+main:focus{outline:none}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:fixed;left:12px;top:-70px;z-index:400;background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:10px;font-weight:700}
+.skip:focus{top:12px}
+.totop{position:fixed;right:18px;bottom:22px;z-index:44;width:44px;height:44px;border-radius:50%;background:var(--surface3);border:1px solid var(--line2);color:var(--text);display:grid;place-items:center;box-shadow:var(--shadow);opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity .2s,transform .2s}
+.totop.show{opacity:1;pointer-events:auto;transform:none}
+.totop svg{transform:rotate(90deg)}
+.pick button.sel{background:var(--surface2);box-shadow:inset 0 0 0 2px var(--accent)}
+.modal:focus{outline:none}
+
 /* ---------- tablette et téléphone ---------- */
 @media(max-width:1180px){.social{grid-template-columns:minmax(0,1fr)}.social>aside{display:none}.dcols{grid-template-columns:minmax(0,1fr)}.dcols{display:flex;flex-direction:column;align-items:stretch}.daside{display:contents}#mine,.watch{order:-1}#friendswho,.infos{order:1}.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:860px){
@@ -358,6 +376,15 @@ label.lbl>.field{font-size:.86rem;font-weight:500;color:var(--text)}
   .genrebar{grid-template-columns:96px minmax(0,1fr) 26px}
 }
 @media(max-width:860px){.desk-only{display:none!important}}
+@media(max-width:860px){
+  #topbar{height:calc(var(--top) + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px)}
+  .chat{height:calc(100dvh - var(--top) - env(safe-area-inset-top,0px) - var(--bottom) - 76px)}
+  body.chatting .chat{height:calc(100dvh - var(--top) - env(safe-area-inset-top,0px) - var(--bottom) - 20px)}
+  .cardadd{width:38px;height:38px}
+  .stars button{font-size:1.7rem;padding:4px 5px}
+  .totop{bottom:calc(var(--bottom) + 14px);right:14px}
+  .ep{min-height:52px}
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -462,6 +489,11 @@ document.addEventListener('keydown', e => {
   const t = e.target.closest?.('[data-enter]');
   if (t && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACTIONS[t.dataset.enter]?.(t, e); }
 });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const t = e.target;
+  if (t?.dataset?.a && t.getAttribute('role') === 'button' && !/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) { e.preventDefault(); t.click(); }
+});
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
 
 /* ---------- notifications et fenêtres ---------- */
@@ -469,22 +501,31 @@ function toast(msg, type = '') {
   const el = document.createElement('div');
   el.className = 'toast ' + type; el.textContent = msg;
   $('#toasts').appendChild(el);
+  while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
   setTimeout(() => el.remove(), 3600);
 }
 const modals = [];
 function modal(title, body, onClose) {
   const o = document.createElement('div');
-  o.className = 'overlay';
-  put(o, html`<div class="modal" role="dialog" aria-modal="true" aria-label="${title}"><header><h2>${title}</h2><button class="iconbtn" data-x aria-label="Fermer">${icon('x')}</button></header><div class="body">${body}</div></div>`);
+  o.className = 'overlay'; const opener = document.activeElement;
+  put(o, html`<div class="modal" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1"><header><h2>${title}</h2><button class="iconbtn" data-x aria-label="Fermer">${icon('x')}</button></header><div class="body">${body}</div></div>`);
   const m = {
-    el: o, body: $('.body', o),
-    close() { const i = modals.indexOf(m); if (i < 0) return; modals.splice(i, 1); o.remove(); if (!modals.length) document.body.style.overflow = ''; onClose?.(); },
+    el: o, body: $('.body', o), opener,
+    close() { const i = modals.indexOf(m); if (i < 0) return; modals.splice(i, 1); o.remove(); if (!modals.length) document.body.style.overflow = ''; if (opener && opener !== document.body && document.contains(opener)) { try { opener.focus({ preventScroll: true }); } catch { /* ignoré */ } } onClose?.(); },
   };
   let downOnBack = false;
   o.addEventListener('pointerdown', e => { downOnBack = e.target === o; });
+  o.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = $$('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])', o).filter(x => x.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === o.firstElementChild)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   o.addEventListener('click', e => { if ((e.target === o && downOnBack) || e.target.closest('[data-x]')) m.close(); });
   document.body.appendChild(o);
-  document.body.style.overflow = 'hidden';
+  document.body.style.overflow = 'hidden'; $('.modal', o).focus({ preventScroll: true });
   modals.push(m);
   return m;
 }
@@ -493,7 +534,7 @@ function ask(title, text, yes = 'Confirmer') {
   return new Promise(resolve => {
     let answer = false;
     const m = modal(title, html`<p>${text}</p><div class="row" style="justify-content:flex-end"><button class="btn" data-x>Annuler</button><button class="btn primary" data-yes>${yes}</button></div>`, () => resolve(answer));
-    $('[data-yes]', m.el).onclick = () => { answer = true; m.close(); };
+    const yesBtn = $('[data-yes]', m.el); yesBtn.onclick = () => { answer = true; m.close(); }; yesBtn.focus();
   });
 }
 
@@ -1098,7 +1139,7 @@ function openSearch() {
   let seq = 0;
   const run = debounce(async () => {
     const text = input.value.trim(), n = ++seq;
-    if (text.length < 2) { put(box, ''); return; }
+    if (text.length < 2) { put(box, text ? html`<p class="muted small">Tape au moins 2 lettres.</p>` : ''); return; }
     try {
       const found = await API.search(text);
       if (n !== seq) return;
@@ -1106,7 +1147,15 @@ function openSearch() {
     } catch (e) { if (n === seq) put(box, html`<p class="muted">${e.message}</p>`); }
   }, 350);
   input.addEventListener('input', run);
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') $('[data-a=goto]', box)?.click(); });
+  input.addEventListener('keydown', e => {
+    const items = $$('[data-a=goto]', box); if (!items.length) return;
+    let i = items.findIndex(x => x.classList.contains('sel'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); items[i]?.classList.remove('sel');
+      i = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      items[i].classList.add('sel'); items[i].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') (items[i] || items[0]).click();
+  });
   input.focus();
 }
 ACTIONS.goto = t => { closeModals(); location.hash = 'anime/' + Number(t.dataset.id); };
@@ -1139,7 +1188,7 @@ const NAV = [
 ];
 const navLinks = () => NAV.map(([h, ic, label]) => html`<a href="#${h}" data-nav="${h}">${icon(ic)}<span>${label}</span>${h === 'friends' && html`<span class="count" data-count></span>`}</a>`);
 function buildChrome() {
-  put($('#side'), html`<a class="logo" href="#home"><i>K</i>Kakusu</a><button class="searchbtn" data-a="palette">${icon('search')} Rechercher<kbd>Ctrl K</kbd></button><nav class="nav">${navLinks()}</nav><a class="mecard" href="#profile" data-nav="profile" id="mecard"></a>`);
+  put($('#side'), html`<a class="logo" href="#home"><i>K</i>Kakusu</a><button class="searchbtn" data-a="palette">${icon('search')} Rechercher<kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd></button><nav class="nav">${navLinks()}</nav><a class="mecard" href="#profile" data-nav="profile" id="mecard"></a>`);
   put($('#topbar'), html`<a class="logo" href="#home"><i>K</i>Kakusu</a><button class="iconbtn" data-a="palette" aria-label="Rechercher">${icon('search')}</button><a href="#profile" id="meavatar" aria-label="Mon profil"></a>`);
   put($('#tabbar'), navLinks());
 }
@@ -1201,7 +1250,7 @@ document.addEventListener('keydown', e => {
    ===================================================================== */
 PAGES.home = (root, _, alive) => {
   let data = null, spot = 0, timer = null, nexts = [], recos = [];
-  put(root, html`<div class="wrap"><div id="spot"><div class="skel spot"></div></div><div id="cont"></div><div id="next"></div><div id="friendsnews"></div><div id="rows">${section('Tendances', scroller(skeletons(8)))}</div></div>`);
+  put(root, html`<div class="wrap"><h1 class="sr-only">Kakusu, accueil</h1><div id="spot"><div class="skel spot"></div></div><div id="cont"></div><div id="next"></div><div id="friendsnews"></div><div id="rows">${section('Tendances', scroller(skeletons(8)))}</div></div>`);
 
   const paintContinue = () => {
     const list = me.list.filter(a => a.status === 'watching').sort((a, b) => (newEpisodes(b) > 0) - (newEpisodes(a) > 0) || (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 9);
@@ -1237,6 +1286,17 @@ PAGES.home = (root, _, alive) => {
   ACTIONS.spot = t => { spot = Number(t.dataset.n); paintSpot(); clearInterval(timer); };
 
   paintContinue(); paintFriends();
+  let sx = 0, sy = 0;
+  const spotBox = $('#spot', root);
+  spotBox.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  spotBox.addEventListener('touchend', e => {
+    if (!data) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      const n = Math.min(5, data.trending.filter(a => a.banner).length) || 1;
+      spot = (spot + (dx < 0 ? 1 : n - 1)) % n; paintSpot(); clearInterval(timer);
+    }
+  }, { passive: true });
   (async () => {
     try {
       data = await API.home();
@@ -1299,6 +1359,7 @@ PAGES.catalogue = (root, [tab, value], alive) => {
     const list = explore.items.filter(a => !explore.hide || !entry(a.id));
     put($('#results', root), list.length ? list.map(a => card(a)) : emptyBox('Aucun résultat', 'Essaie une autre recherche ou d’autres filtres.'));
     put($('#more', root), explore.more && html`<button class="btn" data-a="xmore">Charger plus</button>`);
+    if (io) { io.unobserve($('#more', root)); io.observe($('#more', root)); }
   };
   let seq = 0, busy = false;
   const load = async (append = false) => {
@@ -1318,6 +1379,8 @@ PAGES.catalogue = (root, [tab, value], alive) => {
       if (append) toast(e.message, 'err'); else { explore.key = ''; put($('#results', root), errorBox(e)); }
     } finally { if (n === seq) busy = false; }
   };
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { if (es.some(x => x.isIntersecting) && !busy) $('[data-a=xmore]', root)?.click(); }, { rootMargin: '700px' }) : null;
+  io?.observe($('#more', root));
   const reload = () => { paintHead(); load(); };
   const typed = debounce(v => { if (!alive()) return; f.search = v.trim(); reload(); }, 400);
   INPUTS.query = t => typed(t.value);
@@ -1327,7 +1390,7 @@ PAGES.catalogue = (root, [tab, value], alive) => {
   ACTIONS.xreset = () => { Object.keys(f).forEach(k => delete f[k]); $('[data-i=query]', root).value = ''; reload(); };
   ACTIONS.xmore = t => { if (!busy) { t.disabled = true; load(true); } };
   reload();
-  return { on: { list: () => { if (explore.hide) paint(); } } };
+  return { destroy: () => io?.disconnect(), on: { list: () => { if (explore.hide) paint(); } } };
 };
 
 /* ---------- agenda ---------- */
@@ -1493,7 +1556,8 @@ PAGES.anime = (root, [rawId], alive) => {
       ${pages > 1 && html`<div class="chips scroll" style="margin-bottom:10px">${Array.from({ length: pages }, (_, i) => html`<button class="chip ${eps.page === i + 1 ? 'on' : ''}" data-a="eppage" data-n="${i + 1}">${i * 100 + 1}–${Math.min(total, (i + 1) * 100)}</button>`)}</div>`}
       <div class="eps">${Array.from({ length: last - first + 1 }, (_, i) => { const n = first + i, info = eps.titles.get(n); return html`<button class="ep ${n <= seen ? 'seen' : ''}" data-a="ep" data-n="${n}" aria-pressed="${n <= seen ? 'true' : 'false'}"><b>${n}</b><span class="grow clip">${info?.title || `Épisode ${n}`}</span>${info?.filler && html`<span class="filler">Filler</span>`}${info?.recap && html`<span class="filler">Récap</span>`}<span class="box">${n <= seen && icon('check')}</span></button>`; })}</div>`,
       html`<span class="small muted">${Math.min(seen, total)} / ${total} vus</span>`));
-    if (scroll) $('.eps', box).scrollTop = scroll;
+    const epList = $('.eps', box);
+    if (epList) { if (scroll) epList.scrollTop = scroll; else if (!eps.scrolled && seen > first + 2) { eps.scrolled = true; epList.scrollTop = Math.max(0, (seen - first - 1) * 46); } }
   };
   const loadTitles = async () => {
     if (!a.idMal) return;
@@ -1536,7 +1600,7 @@ PAGES.anime = (root, [rawId], alive) => {
   const paintReviews = () => {
     const box = $('#reviews', root); if (!box) return;
     const posts = allPosts().filter(p => p.kind !== 'repost' && Number(p.anime?.id) === id);
-    put(box, section('Avis de tes amis', posts.length ? html`<div class="posts">${posts.map(p => html`<div class="post"><div class="row">${avatar(profileOf(p.authorUid), p.authorPseudo, 'sm')}<span class="grow"><b>@${p.authorPseudo}</b> <span class="small muted">${p.kind === 'episode' && p.ep ? `· épisode ${p.ep} ` : ''}· ${ago(p.createdAt)}</span></span>${starsRO(p.rating)}</div>${p.text && html`<div class="text ${p.spoiler ? 'spoil' : ''}" ${p.spoiler ? new Raw('data-a="spoiler" title="Spoiler : toucher pour afficher"') : ''}>${p.text}</div>`}</div>`)}</div>` : html`<p class="muted small">Aucun avis pour l'instant.</p>`));
+    put(box, section('Avis de tes amis', posts.length ? html`<div class="posts">${posts.map(p => html`<div class="post"><div class="row">${avatar(profileOf(p.authorUid), p.authorPseudo, 'sm')}<span class="grow"><b>@${p.authorPseudo}</b> <span class="small muted">${p.kind === 'episode' && p.ep ? `· épisode ${p.ep} ` : ''}· ${ago(p.createdAt)}</span></span>${starsRO(p.rating)}</div>${p.text && html`<div class="text ${p.spoiler ? 'spoil' : ''}" ${p.spoiler ? new Raw('data-a="spoiler" role="button" tabindex="0" title="Spoiler : toucher pour afficher"') : ''}>${p.text}</div>`}</div>`)}</div>` : html`<p class="muted small">Aucun avis pour l'instant.</p>`));
   };
   const shareData = () => ({ id: a.id, title: a.title, cover: a.cover, episodes: a.episodes });
   ACTIONS.review = () => { composeAbout(shareData()); location.hash = 'friends'; };
@@ -1654,9 +1718,17 @@ async function sendMessage(uid, pseudo, text, anime) {
   }, { merge: true });
   await F.addDoc(F.collection(db, 'chats', id, 'messages'), { from: me.uid, fromPseudo: me.pseudo, text: text || '', anime: shared, createdAt: now, reactions: {} });
 }
+let sharing = null;
+async function shareLink(a) {
+  const url = location.href.split('#')[0] + '#anime/' + Number(a.id);
+  try { if (navigator.share) { await navigator.share({ title: a.title, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Lien copié', 'ok'); } catch { toast(url); }
+}
+ACTIONS['link-share'] = () => { if (sharing) shareLink(sharing); };
 function openShare(a) {
-  if (!me.friends.length) { modal('Partager', html`<p>Ajoute d'abord des amis pour leur envoyer un animé.</p><a class="btn primary" href="#friends/amis">Ajouter des amis</a>`); return; }
-  const m = modal('Envoyer à un ami', html`${attach(a)}<input class="field" id="sharetext" maxlength="1000" placeholder="Ajouter un message (facultatif)"><div class="col">${me.friends.map(f => html`<div class="row">${avatar(profileOf(f.uid), f.pseudo, 'sm')}<b class="grow clip">@${f.pseudo}</b><button class="btn sm primary" data-send="${f.uid}">Envoyer</button></div>`)}</div>`);
+  sharing = a;
+  if (!me.friends.length) { modal('Partager', html`<p>Ajoute d'abord des amis pour leur envoyer un animé.</p><a class="btn primary" href="#friends/amis">Ajouter des amis</a><button class="btn" data-a="link-share">Partager le lien…</button>`); return; }
+  const m = modal('Envoyer à un ami', html`${attach(a)}<button class="btn" data-a="link-share">Partager le lien…</button><input class="field" id="sharetext" maxlength="1000" placeholder="Ajouter un message (facultatif)"><div class="col">${me.friends.map(f => html`<div class="row">${avatar(profileOf(f.uid), f.pseudo, 'sm')}<b class="grow clip">@${f.pseudo}</b><button class="btn sm primary" data-send="${f.uid}">Envoyer</button></div>`)}</div>`);
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-send]'); if (!b) return;
     const f = me.friends.find(x => x.uid === b.dataset.send); if (!f) return;
@@ -1751,7 +1823,7 @@ function viewFeed(root, alive, focus = null) {
 
   /* publications */
   const rootAnime = p => p.kind === 'repost' && p.repostOf ? p.repostOf.anime : p.anime;
-  const core = (p, key) => html`${(p.kind !== 'text' && p.anime || p.rating > 0 || p.spoiler) && html`<div class="row flow" style="margin-top:8px">${p.kind !== 'text' && p.anime && html`<span class="pill">${p.kind === 'episode' && p.ep ? 'Épisode ' + p.ep : KINDS[p.kind] || 'Post'}</span>`}${starsRO(p.rating)}${p.spoiler && html`<span class="pill gold">Spoiler</span>`}</div>`}${p.text && html`<div class="text ${p.spoiler ? 'spoil' + (revealed.has(key) ? ' rev' : '') : ''}" ${p.spoiler ? new Raw(`data-a="spoiler" data-key="${esc(key)}" title="Spoiler : toucher pour afficher"`) : ''}>${p.text}</div>`}${attach(p.anime)}`;
+  const core = (p, key) => html`${(p.kind !== 'text' && p.anime || p.rating > 0 || p.spoiler) && html`<div class="row flow" style="margin-top:8px">${p.kind !== 'text' && p.anime && html`<span class="pill">${p.kind === 'episode' && p.ep ? 'Épisode ' + p.ep : KINDS[p.kind] || 'Post'}</span>`}${starsRO(p.rating)}${p.spoiler && html`<span class="pill gold">Spoiler</span>`}</div>`}${p.text && html`<div class="text ${p.spoiler ? 'spoil' + (revealed.has(key) ? ' rev' : '') : ''}" ${p.spoiler ? new Raw(`data-a="spoiler" role="button" tabindex="0" data-key="${esc(key)}" title="Spoiler : toucher pour afficher"`) : ''}>${p.text}</div>`}${attach(p.anime)}`;
   const postBody = p => {
     const mine = p.authorUid === me.uid, likes = Array.isArray(p.likes) ? p.likes : [], reposts = Array.isArray(p.reposts) ? p.reposts : [];
     const repost = p.kind === 'repost' && p.repostOf;
@@ -1888,7 +1960,7 @@ function viewMessages(root, uid, alive) {
       const d = new Date(m.createdAt).toDateString(), sep = d !== day; day = d;
       const mine = m.from === me.uid, reacts = Object.entries(m.reactions || {}).filter(([k, u]) => REACTIONS[k] && u?.length);
       return html`${sep && html`<div class="daysep">${dayLabel(m.createdAt)}</div>`}<div class="msg ${mine ? 'me' : ''} ${openMsg === m.id ? 'open' : ''}" data-msg="${m.id}">
-        <div class="bubble" data-a="msg-tools" data-id="${m.id}">${attach(m.anime)}${m.text}<time>${hhmm(m.createdAt)}</time></div>
+        <div class="bubble" data-a="msg-tools" data-id="${m.id}" role="button" tabindex="0">${attach(m.anime)}${m.text}<time>${hhmm(m.createdAt)}</time></div>
         <div class="mtools">${Object.entries(REACTIONS).map(([k, e]) => html`<button data-a="react" data-id="${m.id}" data-k="${k}">${e}</button>`)}${mine && html`<button data-a="msg-del" data-id="${m.id}" aria-label="Supprimer">${icon('trash')}</button>`}</div>
         ${reacts.length > 0 && html`<div class="row" style="gap:4px">${reacts.map(([k, u]) => html`<button class="rx ${u.includes(me.uid) ? 'on' : ''}" data-a="react" data-id="${m.id}" data-k="${k}">${REACTIONS[k]} ${u.length}</button>`)}</div>`}
         ${mine && lastMine === m && seenAt >= m.createdAt && html`<span class="small muted">Vu ✓</span>`}</div>`;
@@ -2369,10 +2441,12 @@ function showAuth() {
     <label class="lbl">Pseudo<input class="field" id="a-pseudo" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30"></label>
     <label class="lbl">Mot de passe<input class="field" id="a-pass" type="password" autocomplete="${creating ? 'new-password' : 'current-password'}"></label>
     ${creating && html`<label class="lbl">Confirmer le mot de passe<input class="field" id="a-pass2" type="password" autocomplete="new-password"></label><p class="small muted">Pseudo : 3 à 20 lettres, chiffres ou _. Il n'y a pas de récupération de mot de passe, note-le bien.</p>`}
-    <p class="error" id="a-error" role="alert"></p>
+    <label class="check"><input type="checkbox" id="a-show"> Afficher le mot de passe</label><p class="error" id="a-error" role="alert"></p>
     <button class="btn primary" type="submit">${creating ? 'Créer mon compte' : 'Se connecter'}</button>
   </form>`);
   box.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { const p = $('#a-pseudo').value; authMode = b.dataset.mode; showAuth(); $('#a-pseudo').value = p; }; });
+  $('#a-show').onchange = e => { ['#a-pass', '#a-pass2'].forEach(s => { const el = $(s); if (el) el.type = e.target.checked ? 'text' : 'password'; }); };
+  if (matchMedia('(hover:hover)').matches) $('#a-pseudo').focus();
   $('#authform').onsubmit = async e => {
     e.preventDefault();
     const error = $('#a-error'), button = $('#authform [type=submit]');
@@ -2409,9 +2483,23 @@ function bootError(message) {
   const out = $('#boot-out'); if (out) out.onclick = () => AUTH.signOut(auth);
 }
 
+function setupExtras() {
+  const top = document.createElement('button');
+  top.className = 'totop'; top.setAttribute('aria-label', 'Remonter en haut'); put(top, icon('back'));
+  top.onclick = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  document.body.appendChild(top);
+  let ticking = false;
+  window.addEventListener('scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { top.classList.toggle('show', window.scrollY > 900); ticking = false; }); }, { passive: true });
+  window.addEventListener('offline', () => toast('Tu es hors connexion', 'err'));
+  window.addEventListener('online', () => toast('De retour en ligne', 'ok'));
+  const skip = document.createElement('button');
+  skip.className = 'skip'; skip.textContent = 'Aller au contenu'; skip.onclick = () => $('#view').focus();
+  document.body.prepend(skip);
+  $('#view').tabIndex = -1;
+}
 async function main() {
-  setTheme(store.get('kakusu_theme') === 'light' ? 'light' : 'dark');
-  buildChrome();
+  $('meta[name=theme-color]').content = document.documentElement.dataset.theme === 'light' ? '#f5f6f8' : '#0a0b0f';
+  buildChrome(); setupExtras();
   bootScreen('Chargement…');
   try {
     const [app, fire, authentication] = await Promise.all(['firebase-app.js', 'firebase-firestore.js', 'firebase-auth.js'].map(f => import(SDK + f)));
