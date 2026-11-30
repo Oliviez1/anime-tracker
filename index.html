@@ -256,6 +256,15 @@ label.lbl>.field{font-size:.86rem;font-weight:500;color:var(--text)}
 .composeline textarea{resize:none;min-height:40px;max-height:120px}
 .sharebox{padding:10px;border-top:1px solid var(--line)}
 .mob-only{display:none!important}
+.behind{color:var(--accent-text);font-weight:700;white-space:nowrap}
+.behindtag{background:var(--accent);color:var(--on-accent)}
+.activity{max-width:680px}
+.tile.fresh{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.act-line{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.act-line svg.i{width:14px;height:14px;color:var(--muted)}
+.pill.new{background:var(--accent);border-color:var(--accent);color:var(--on-accent);flex:none}
+.pill.link:hover{border-color:var(--accent)}
+.sharecard{width:100%;max-width:360px;align-self:center;border-radius:12px;border:1px solid var(--line)}
 #spot:empty+#cont>.sec:first-child{margin-top:0}
 .stats{display:flex;flex-wrap:wrap;gap:10px}
 .stat{flex:1 1 96px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center}
@@ -324,6 +333,7 @@ label.lbl>.field{font-size:.86rem;font-weight:500;color:var(--text)}
   .spotdots{left:18px;right:auto;bottom:14px}.spotdots button{width:36px;height:50px}
   .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
   .libtools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.libtools>.field:first-child,.libtools>.btn{grid-column:1/-1}
+  .tabs a{flex:1 0 auto;justify-content:center;padding:11px 6px;font-size:.82rem;gap:5px}
   .composeline .btn{padding:0 13px}.mob-only{display:block!important}
   .banner{height:190px}
   .back{top:12px;left:14px}
@@ -426,6 +436,7 @@ const PATHS = {
   back: '<path d="M19 12H5M12 19l-7-7 7-7"/>', heart: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>',
   reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>', repost: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5L5 20"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -610,6 +621,15 @@ const API = {
     for (let page = 1; page <= 6; page++) {
       const d = await ani(`query($a:Int,$b:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$a,airingAt_lesser:$b,sort:TIME){episode airingAt media{isAdult ${FIELDS}}}}}`, { a: from, b: to, p: page });
       for (const x of d.Page.airingSchedules) if (x.media && !x.media.isAdult) out.push({ episode: x.episode, at: x.airingAt, anime: media(x.media) });
+      if (!d.Page.pageInfo.hasNextPage) break;
+    }
+    return out;
+  },
+  async upcoming(ids) {
+    const out = [];
+    for (let page = 1; page <= 6; page++) {
+      const d = await ani('query($ids:[Int],$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} airingSchedules(mediaId_in:$ids,notYetAired:true,sort:TIME){episode airingAt mediaId}}}', { ids, p: page });
+      out.push(...d.Page.airingSchedules);
       if (!d.Page.pageInfo.hasNextPage) break;
     }
     return out;
@@ -1126,7 +1146,7 @@ function buildChrome() {
 let chromeKey = '';
 function updateChrome() {
   if (!me.uid) return;
-  const n = unreadCount() + me.requests.length;
+  const n = unreadCount() + me.requests.length + freshCount();
   $$('[data-count]').forEach(e => { e.textContent = n || ''; });
   const s = statsOf(me.list), key = JSON.stringify([me.pseudo, me.profile, s.level]);
   if (key !== chromeKey) {
@@ -1184,7 +1204,7 @@ PAGES.home = (root, _, alive) => {
   put(root, html`<div class="wrap"><div id="spot"><div class="skel spot"></div></div><div id="cont"></div><div id="next"></div><div id="friendsnews"></div><div id="rows">${section('Tendances', scroller(skeletons(8)))}</div></div>`);
 
   const paintContinue = () => {
-    const list = me.list.filter(a => a.status === 'watching').sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 9);
+    const list = me.list.filter(a => a.status === 'watching').sort((a, b) => (newEpisodes(b) > 0) - (newEpisodes(a) > 0) || (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 9);
     const box = $('#cont', root);
     if (!me.list.length) {
       put(box, html`<section class="sec">${emptyBox('Ta liste est vide', 'Ajoute un premier animé avec le bouton + sur une affiche.', html`<a class="btn primary" href="#catalogue">Explorer le catalogue</a>`)}</section>`);
@@ -1192,7 +1212,7 @@ PAGES.home = (root, _, alive) => {
     }
     put(box, list.length > 0 && section('Reprendre', html`<div class="tiles">${list.map(a => {
       const total = a.totalEps || 0, seen = a.watchedEps || 0;
-      return html`<div class="tile"><a href="#anime/${Number(a.id)}"><img class="thumb" src="${imgUrl(a.cover)}" alt=""></a><a class="grow" href="#anime/${Number(a.id)}"><h3 class="clip">${a.title}</h3><p class="small muted">Épisode ${seen}${total ? ` sur ${total}` : ''}</p><div class="bar" style="margin-top:6px"><i style="width:${total ? clamp(seen / total * 100, 0, 100) : 0}%"></i></div></a><button class="btn primary sm" data-a="step" data-id="${a.id}" data-d="1" title="Marquer l'épisode suivant comme vu">+1</button></div>`;
+      return html`<div class="tile"><a href="#anime/${Number(a.id)}"><img class="thumb" src="${imgUrl(a.cover)}" alt=""></a><a class="grow" href="#anime/${Number(a.id)}"><h3 class="clip">${a.title}</h3><p class="small muted">Épisode ${seen}${total ? ` sur ${total}` : ''}${newEpisodes(a) > 0 && html` <span class="behind">${newEpisodes(a)} à rattraper</span>`}</p><div class="bar" style="margin-top:6px"><i style="width:${total ? clamp(seen / total * 100, 0, 100) : 0}%"></i></div></a><button class="btn primary sm" data-a="step" data-id="${a.id}" data-d="1" title="Marquer l'épisode suivant comme vu">+1</button></div>`;
     })}</div>`, html`<a class="more" href="#mylist">Ma liste</a>`));
   };
   const paintNext = () => put($('#next', root), nexts.length > 0 && section('Prochains épisodes de ta liste', html`<div class="tiles">${nexts.map(a => html`<a class="tile" href="#anime/${a.id}"><img class="thumb" src="${imgUrl(a.cover)}" alt=""><span class="grow"><h3 class="clip">${a.title}</h3><span class="small muted">Épisode ${a.next.episode} · ${new Date(a.next.airingAt * 1000).toLocaleDateString('fr-FR', { weekday: 'long' })} ${hhmm(a.next.airingAt * 1000)}</span><br><span class="small" style="color:var(--accent-text);font-weight:700">${until(a.next.airingAt)}</span></span></a>`)}</div>`, html`<a class="more" href="#schedule">Agenda</a>`));
@@ -1225,9 +1245,9 @@ PAGES.home = (root, _, alive) => {
       timer = setInterval(() => { if (!document.hidden && !modals.length) { spot++; paintSpot(); } }, 9000);
     } catch (e) { if (alive()) { put($('#spot', root), ''); put($('#rows', root), section('Catalogue', errorBox(e))); } return; }
     try {
-      const ids = me.list.filter(a => a.status === 'watching' || a.status === 'planned').sort((a, b) => (a.status === 'watching' ? 0 : 1) - (b.status === 'watching' ? 0 : 1) || (b.addedAt || 0) - (a.addedAt || 0)).map(a => Number(a.id));
-      const found = await API.byIds(ids);
+      const found = await refreshAiring();
       if (!alive()) return;
+      paintContinue();
       nexts = found.filter(a => a.next).sort((a, b) => a.next.airingAt - b.next.airingAt).slice(0, 6); paintNext();
       const top = statsOf(me.list).genres.slice(0, 2).map(g => g[0]);
       if (top.length && me.list.length >= 3) {
@@ -1254,8 +1274,12 @@ function tabFilters(tab) {
     soon: { season: n.season, seasonYear: n.year, sort: 'POPULARITY_DESC' }, all: {},
   }[tab];
 }
-PAGES.catalogue = (root, [tab], alive) => {
+PAGES.catalogue = (root, [tab, value], alive) => {
   const f = explore.f;
+  if (tab === 'genre') {
+    let g = ''; try { g = decodeURIComponent(value || ''); } catch { /* adresse abîmée */ }
+    if (GENRES[g]) { Object.keys(f).forEach(k => delete f[k]); f.genre = g; explore.tab = 'all'; }
+  }
   if (TABS[tab]) { explore.tab = tab; f.search = ''; }
   const select = (key, label, options) => html`<label class="lbl">${label}<select class="field" data-i="filter" data-k="${key}"><option value="">${key === 'sort' ? 'Popularité' : 'Indifférent'}</option>${options.map(([v, l]) => html`<option value="${v}" ${String(f[key] ?? '') === String(v) ? 'selected' : ''}>${l}</option>`)}</select></label>`;
   const years = Array.from({ length: new Date().getFullYear() - 1969 }, (_, i) => new Date().getFullYear() + 1 - i);
@@ -1312,7 +1336,7 @@ PAGES.schedule = (root, _, alive) => {
   let rows = null;
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const dayStart = i => { const d = new Date(start); d.setDate(d.getDate() + i); return d; };
-  put(root, html`<div class="wrap"><div class="pagehead"><div><h1>Agenda</h1><p class="muted">Les sorties des 7 prochains jours, à ton heure</p></div><label class="check"><input type="checkbox" data-i="mine" ${agenda.mine ? 'checked' : ''}> Seulement ma liste</label></div><div class="days" id="days"></div><div id="slots" class="listrows"><div class="spin"></div></div></div>`);
+  put(root, html`<div class="wrap"><div class="pagehead"><div><h1>Agenda</h1><p class="muted">Les sorties des 7 prochains jours, à ton heure</p></div><div class="row flow"><label class="check"><input type="checkbox" data-i="mine" ${agenda.mine ? 'checked' : ''}> Seulement ma liste</label><button class="btn" data-a="ics">${icon('cal')} Ajouter à mon calendrier</button></div></div><div class="days" id="days"></div><div id="slots" class="listrows"><div class="spin"></div></div></div>`);
   const paint = () => {
     put($('#days', root), Array.from({ length: 7 }, (_, i) => { const d = dayStart(i); return html`<button class="day ${agenda.day === i ? 'on' : ''}" data-a="day" data-n="${i}">${i === 0 ? 'Auj.' : d.toLocaleDateString('fr-FR', { weekday: 'short' })}<b>${d.getDate()}</b></button>`; }));
     if (!rows) return;
@@ -1330,16 +1354,16 @@ PAGES.schedule = (root, _, alive) => {
 
 /* ---------- ma liste ---------- */
 const lib = { status: 'all', q: '', sort: 'recent', genre: '', view: store.get('kakusu_view', 'grid') === 'grid' ? 'grid' : 'rows' };
-PAGES.mylist = root => {
+PAGES.mylist = (root, _, alive) => {
   put(root, html`<div class="wrap"><div class="pagehead"><div><h1>Ma liste</h1><p class="muted" id="summary"></p></div><div class="row flow"><button class="btn" data-a="draw">${icon('dice')} Que regarder ?</button><button class="btn" data-a="transfer">Importer / exporter</button></div></div>
     <div class="chips scroll" id="status"></div>
     <div class="libtools"><input class="field" type="search" placeholder="Filtrer ma liste…" value="${lib.q}" data-i="libq" aria-label="Filtrer ma liste">
-      <select class="field" data-i="libsort" aria-label="Trier">${[['recent', 'Ajout récent'], ['title', 'Titre'], ['rating', 'Ma note'], ['progress', 'Progression'], ['year', 'Année']].map(([k, l]) => html`<option value="${k}" ${lib.sort === k ? 'selected' : ''}>${l}</option>`)}</select>
+      <select class="field" data-i="libsort" aria-label="Trier">${[['recent', 'Ajout récent'], ['new', 'À rattraper'], ['title', 'Titre'], ['rating', 'Ma note'], ['progress', 'Progression'], ['year', 'Année']].map(([k, l]) => html`<option value="${k}" ${lib.sort === k ? 'selected' : ''}>${l}</option>`)}</select>
       <select class="field" data-i="libgenre" id="libgenre" aria-label="Genre"></select><button class="btn" data-a="libview" id="viewbtn"></button></div>
     <div id="lib"></div></div>`);
   const progress = a => a.totalEps ? (a.watchedEps || 0) / a.totalEps : 0;
   const SORT = {
-    recent: (a, b) => (b.addedAt || 0) - (a.addedAt || 0), title: (a, b) => String(a.title).localeCompare(String(b.title), 'fr'),
+    recent: (a, b) => (b.addedAt || 0) - (a.addedAt || 0), new: (a, b) => newEpisodes(b) - newEpisodes(a) || (b.addedAt || 0) - (a.addedAt || 0), title: (a, b) => String(a.title).localeCompare(String(b.title), 'fr'),
     rating: (a, b) => (b.rating || 0) - (a.rating || 0), progress: (a, b) => progress(b) - progress(a), year: (a, b) => (b.year || 0) - (a.year || 0),
   };
   const filtered = () => me.list.filter(a => (lib.status === 'all' || a.status === lib.status) && (!lib.genre || (a.genres || []).includes(lib.genre)) && String(a.title || '').toLowerCase().includes(lib.q.toLowerCase())).sort(SORT[lib.sort]);
@@ -1357,9 +1381,9 @@ PAGES.mylist = root => {
     if (!list.length) { put(box, me.list.length ? emptyBox('Aucun résultat', 'Change de filtre.') : emptyBox('Ta liste est vide', 'Explore le catalogue ou importe ta liste AniList.', html`<a class="btn primary" href="#catalogue">Explorer</a>`)); return; }
     const quick = a => a.status !== 'completed' && html`<button class="btn sm" data-a="step" data-id="${a.id}" data-d="1">+1</button>`;
     if (lib.view === 'grid') {
-      put(box, html`<div class="grid">${list.map(a => html`<article class="card libcard"><a class="poster" href="#anime/${Number(a.id)}"><img src="${imgUrl(a.cover)}" alt="" loading="lazy">${a.rating > 0 && html`<span class="tag tl score">★ ${a.rating}</span>`}</a><button class="cardadd" data-a="track" data-id="${a.id}" aria-label="Modifier">${icon('edit')}</button><a href="#anime/${Number(a.id)}"><h3>${a.title}</h3></a><div class="bar" style="margin-top:6px"><i style="width:${clamp(progress(a) * 100, 0, 100)}%"></i></div><div class="meta"><span><span class="st ${a.status}">${STATUS[a.status] || a.status}</span><br><span class="small muted">${eps(a)}</span></span>${quick(a)}</div></article>`)}</div>`);
+      put(box, html`<div class="grid">${list.map(a => html`<article class="card libcard"><a class="poster" href="#anime/${Number(a.id)}"><img src="${imgUrl(a.cover)}" alt="" loading="lazy">${a.rating > 0 && html`<span class="tag tl score">★ ${a.rating}</span>`}${newEpisodes(a) > 0 && html`<span class="tag bl behindtag">+${newEpisodes(a)} à voir</span>`}</a><button class="cardadd" data-a="track" data-id="${a.id}" aria-label="Modifier">${icon('edit')}</button><a href="#anime/${Number(a.id)}"><h3>${a.title}</h3></a><div class="bar" style="margin-top:6px"><i style="width:${clamp(progress(a) * 100, 0, 100)}%"></i></div><div class="meta"><span><span class="st ${a.status}">${STATUS[a.status] || a.status}</span><br><span class="small muted">${eps(a)}</span></span>${quick(a)}</div></article>`)}</div>`);
     } else {
-      put(box, html`<div class="listrows">${list.map(a => html`<div class="tile"><a href="#anime/${Number(a.id)}"><img class="thumb" src="${imgUrl(a.cover)}" alt="" loading="lazy"></a><a class="grow" href="#anime/${Number(a.id)}"><h3 class="clip">${a.title}</h3><span class="st ${a.status}">${STATUS[a.status] || a.status}</span> <span class="small muted">${eps(a)}</span> ${starsRO(a.rating)}<div class="bar"><i style="width:${clamp(progress(a) * 100, 0, 100)}%"></i></div></a>${quick(a)}<button class="iconbtn" data-a="track" data-id="${a.id}" aria-label="Modifier">${icon('edit')}</button></div>`)}</div>`);
+      put(box, html`<div class="listrows">${list.map(a => html`<div class="tile"><a href="#anime/${Number(a.id)}"><img class="thumb" src="${imgUrl(a.cover)}" alt="" loading="lazy"></a><a class="grow" href="#anime/${Number(a.id)}"><h3 class="clip">${a.title}</h3><span class="st ${a.status}">${STATUS[a.status] || a.status}</span> <span class="small muted">${eps(a)}</span> ${newEpisodes(a) > 0 && html`<span class="small behind">${newEpisodes(a)} à rattraper</span>`} ${starsRO(a.rating)}<div class="bar"><i style="width:${clamp(progress(a) * 100, 0, 100)}%"></i></div></a>${quick(a)}<button class="iconbtn" data-a="track" data-id="${a.id}" aria-label="Modifier">${icon('edit')}</button></div>`)}</div>`);
     }
   };
   ACTIONS.libstatus = t => { lib.status = t.dataset.s; paint(); };
@@ -1381,6 +1405,7 @@ PAGES.mylist = root => {
   };
   ACTIONS.transfer = () => openTransfer();
   paint();
+  refreshAiring().then(() => { if (alive()) paint(); }).catch(e => console.warn(e));
   return { on: { list: paint } };
 };
 
@@ -1537,7 +1562,7 @@ PAGES.anime = (root, [rawId], alive) => {
     put(root, html`<div class="banner">${a.banner && html`<img src="${imgUrl(a.banner)}" alt="">`}${backButton}</div>
       <div class="wrap" style="padding-top:0">
         <div class="dhead"><img class="dcover" src="${imgUrl(a.cover)}" alt=""><div class="grow"><h1>${a.title}</h1>${a.romaji && a.romaji !== a.title && html`<p class="muted">${a.romaji}</p>`}
-          <div class="facts">${a.score && html`<span class="pill gold">★ ${a.score} / 10</span>`}${a.year && html`<span class="pill">${a.year}</span>`}${a.genres.map(g => html`<span class="pill">${genre(g)}</span>`)}${a.next && html`<span class="pill" id="countdown"></span>`}</div>
+          <div class="facts">${a.score && html`<span class="pill gold">★ ${a.score} / 10</span>`}${a.year && html`<span class="pill">${a.year}</span>`}${a.genres.map(g => html`<a class="pill link" href="#catalogue/genre/${encodeURIComponent(g)}" title="Voir les animés de ce genre">${genre(g)}</a>`)}${a.next && html`<span class="pill" id="countdown"></span>`}</div>
           <div class="row flow" id="actions"></div></div></div>
         <div class="dcols"><div class="dmain">
           ${a.synopsis && html`<section><div class="sechead"><h2>Synopsis</h2><button class="btn sm" data-a="translate">Traduire en français</button></div><p class="syn" id="syn">${a.synopsis}</p></section>`}
@@ -1644,31 +1669,40 @@ function openShare(a) {
 const run = async (promise, ok) => { try { const r = await promise; if (ok || typeof r === 'string') toast(ok || r, 'ok'); return true; } catch (e) { console.error(e); toast(e.message, 'err'); return false; } };
 
 PAGES.friends = (root, [sub, arg], alive) => {
-  const tab = sub === 'messages' ? 'messages' : sub === 'amis' || sub === 'u' ? 'amis' : 'feed';
+  const tab = sub === 'messages' ? 'messages' : sub === 'amis' || sub === 'u' ? 'amis' : sub === 'activite' || sub === 'post' ? 'activity' : 'feed';
   put(root, html`<div class="wrap"><div class="pagehead"><h1>Social</h1></div><nav class="tabs" id="stabs"></nav><div id="sbody"></div></div>`);
   const paintTabs = () => {
     const unread = unreadCount();
-    put($('#stabs', root), [['feed', '#friends', 'Fil', 0], ['messages', '#friends/messages', 'Messages', unread], ['amis', '#friends/amis', 'Amis', me.requests.length]].map(([k, h, l, n]) => html`<a class="${tab === k ? 'on' : ''}" href="${h}">${l}${n > 0 && html`<span class="count">${n}</span>`}</a>`));
+    put($('#stabs', root), [['feed', '#friends', 'Fil', 0], ['messages', '#friends/messages', 'Messages', unread], ['activity', '#friends/activite', 'Activité', freshCount()], ['amis', '#friends/amis', 'Amis', me.requests.length]].map(([k, h, l, n]) => html`<a class="${tab === k ? 'on' : ''}" href="${h}">${l}${n > 0 && html`<span class="count">${n}</span>`}</a>`));
   };
   paintTabs();
   const body = $('#sbody', root);
-  const view = sub === 'messages' ? viewMessages(body, arg, alive) : sub === 'amis' ? viewFriends(body) : sub === 'u' ? viewFriend(body, arg, alive) : viewFeed(body, alive);
+  const view = sub === 'messages' ? viewMessages(body, arg, alive) : sub === 'amis' ? viewFriends(body) : sub === 'u' ? viewFriend(body, arg, alive)
+    : sub === 'activite' ? viewActivity(body) : viewFeed(body, alive, sub === 'post' ? arg || '-' : null);
+  paintTabs();
   const on = view.on || {};
   return {
     destroy: view.destroy,
     on: {
       ...on,
       me: () => { paintTabs(); on.me?.(); }, chats: () => { paintTabs(); on.chats?.(); },
+      posts: () => { on.posts?.(); paintTabs(); },
     },
   };
 };
 
 /* ---------- fil ---------- */
-function viewFeed(root, alive) {
+function viewFeed(root, alive, focus = null) {
   loadFriends();
   put(root, html`<div class="social"><div style="min-width:0"><div class="panel composer" id="composer"></div><div class="chips scroll" id="filters" style="margin-bottom:12px"></div><div class="posts" id="posts"></div><div class="center" id="more"></div></div>
     <aside class="col"><div class="panel" id="trends"></div><div class="panel" id="sidefriends"></div></aside></div>`);
   const open = new Map(); // commentaires ouverts : id -> fonction d'arrêt
+  let focused = false;
+  if (focus) {
+    // une seule publication, ouverte depuis l'onglet Activité
+    $('#composer', root).hidden = true; $('#filters', root).hidden = true; $('.social>aside', root).hidden = true;
+    $('#composer', root).insertAdjacentHTML('beforebegin', String(html`<a class="btn sm" href="#friends/activite" style="margin-bottom:12px">${icon('back')} Activité</a>`));
+  }
 
   /* rédaction */
   const paintComposer = () => {
@@ -1731,14 +1765,15 @@ function viewFeed(root, alive) {
   const paintPosts = () => {
     const box = $('#posts', root);
     let list = allPosts();
-    if (feedView.filter === 'mine') list = list.filter(p => p.authorUid === me.uid); else if (feedView.filter !== 'all') list = list.filter(p => p.kind === feedView.filter);
-    if (feedView.anime) list = list.filter(p => Number(rootAnime(p)?.id) === feedView.anime);
+    if (focus) list = list.filter(p => p.id === focus);
+    else if (feedView.filter === 'mine') list = list.filter(p => p.authorUid === me.uid); else if (feedView.filter !== 'all') list = list.filter(p => p.kind === feedView.filter);
+    if (!focus && feedView.anime) list = list.filter(p => Number(rootAnime(p)?.id) === feedView.anime);
     const total = list.length; list = list.slice(0, feedView.limit);
     put($('#more', root), total > list.length && html`<button class="btn" data-a="feed-more">Voir plus (${total - list.length})</button>`);
     const ids = new Set(list.map(p => p.id));
     [...box.children].forEach(el => { if (!ids.has(el.dataset.post)) { if (el.dataset.post) closeComments(el.dataset.post); el.remove(); } });
     if (!list.length) {
-      put(box, social.feedError ? emptyBox('Fil indisponible', social.feedError) : !Object.keys(social.chunks).length ? html`<div class="spin"></div>` :
+      put(box, social.feedError ? emptyBox('Fil indisponible', social.feedError) : !Object.keys(social.chunks).length ? html`<div class="spin"></div>` : focus ? emptyBox('Publication introuvable', 'Elle a peut-être été supprimée.') :
         emptyBox('Rien à afficher', me.friends.length ? 'Publie un avis ou un épisode regardé.' : 'Ajoute des amis pour voir leurs publications.', !me.friends.length && html`<a class="btn primary" href="#friends/amis">Ajouter des amis</a>`));
       return;
     }
@@ -1753,6 +1788,7 @@ function viewFeed(root, alive) {
       if (el._content !== content) { el._content = content; $('.pbody', el).innerHTML = content; }
       if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
     });
+    if (focus && !focused) { focused = true; markSeen(focus); openComments(focus, false); updateChrome(); }
   };
   const findPost = id => allPosts().find(p => p.id === id);
   ACTIONS['feed-more'] = () => { feedView.limit += 20; paintPosts(); };
@@ -1773,28 +1809,30 @@ function viewFeed(root, alive) {
   };
 
   /* commentaires */
-  ACTIONS.comments = t => {
-    const id = t.dataset.id, el = postEl(id); if (!el) return;
+  ACTIONS.comments = t => openComments(t.dataset.id, true);
+  function openComments(id, focusField) {
+    const el = postEl(id); if (!el) return;
     const box = $('.comments', el);
     if (open.has(id)) { closeComments(id); box.hidden = true; return; }
     box.hidden = false; put($('.clist', box), html`<p class="muted small">Chargement…</p>`);
     open.set(id, F.onSnapshot(F.query(F.collection(db, 'posts', id, 'comments'), F.orderBy('createdAt', 'asc')), snap => {
       put($('.clist', box), snap.docs.map(d => { const c = d.data(); return html`<div class="row" style="align-items:flex-start">${avatar(profileOf(c.authorUid), c.authorPseudo, 'sm')}<div class="comment grow"><b>@${c.authorPseudo}</b> <span class="small muted">${ago(c.createdAt)}</span><br>${c.text}</div>${c.authorUid === me.uid && html`<button class="act" data-a="comment-del" data-id="${id}" data-c="${d.id}" aria-label="Supprimer">${icon('x')}</button>`}</div>`; }));
     }, e => put($('.clist', box), html`<p class="muted small">${e.message}</p>`)));
-    $('input', box).focus();
-  };
+    if (focusField) $('input', box).focus();
+  }
   ACTIONS['comment-send'] = async t => {
     const id = t.dataset.id, input = $('.comments input', postEl(id) || root); if (!input) return;
     const text = input.value.trim(); if (!text) return;
     input.value = '';
     try {
       await F.addDoc(F.collection(db, 'posts', id, 'comments'), { authorUid: me.uid, authorPseudo: me.pseudo, text: text.slice(0, 300), createdAt: Date.now() });
+      countOwnComment(findPost(id), 1);
       await F.updateDoc(F.doc(db, 'posts', id), { commentsCount: F.increment(1) });
     } catch (e) { input.value = text; toast(e.message, 'err'); }
   };
   ACTIONS['comment-del'] = async t => {
     const id = t.dataset.id;
-    run((async () => { await F.deleteDoc(F.doc(db, 'posts', id, 'comments', t.dataset.c)); await F.updateDoc(F.doc(db, 'posts', id), { commentsCount: F.increment(-1) }); })());
+    run((async () => { await F.deleteDoc(F.doc(db, 'posts', id, 'comments', t.dataset.c)); countOwnComment(findPost(id), -1); await F.updateDoc(F.doc(db, 'posts', id), { commentsCount: F.increment(-1) }); })());
   };
 
   /* colonne de droite et filtres */
@@ -2043,7 +2081,7 @@ PAGES.profile = root => {
     put(root, html`<div class="wrap">
       <div class="panel phead">${avatar(p, me.pseudo, 'lg')}
         <div class="grow" style="min-width:220px"><h1>@${me.pseudo}</h1><p class="muted small">Niveau ${s.level} · ${s.title} · ${s.xp.toLocaleString('fr-FR')} XP</p><div class="bar" style="max-width:320px;margin:8px 0 4px"><i style="width:${s.xpPct}%"></i></div><p class="small muted">${s.toNext} XP avant le niveau ${s.level + 1}</p>${p.mood && html`<p style="margin-top:8px">« ${p.mood} »</p>`}${p.bio && html`<p class="muted" style="overflow-wrap:anywhere">${p.bio}</p>`}</div>
-        <div class="row flow"><button class="btn primary" data-a="profile-edit">${icon('edit')} Modifier</button><button class="btn" data-a="transfer">Importer / exporter</button><button class="btn" data-a="theme">${icon('moon')} Thème ${light ? 'sombre' : 'clair'}</button><button class="btn ghost danger" data-a="logout">${icon('out')} Déconnexion</button></div></div>
+        <div class="row flow"><button class="btn primary" data-a="profile-edit">${icon('edit')} Modifier</button><button class="btn" data-a="sharecard">${icon('image')} Ma carte</button><button class="btn" data-a="transfer">Importer / exporter</button><button class="btn" data-a="password">${icon('lock')} Mot de passe</button><button class="btn" data-a="theme">${icon('moon')} Thème ${light ? 'sombre' : 'clair'}</button><button class="btn ghost danger" data-a="logout">${icon('out')} Déconnexion</button></div></div>
       <div class="sec" style="margin-top:14px">${statTiles(s)}</div>
       ${section('Mon top 3', top3HTML(p.top3), html`<button class="btn sm" data-a="profile-edit">Choisir</button>`)}
       ${section('Mon bilan', insightsHTML(me.list))}
@@ -2122,6 +2160,198 @@ function openProfileEditor() {
   });
   paint();
 }
+
+/* =====================================================================
+   8 bis. NOUVEAUX ÉPISODES, ACTIVITÉ, CALENDRIER, MOT DE PASSE, CARTE
+   ===================================================================== */
+
+/* ---------- nouveaux épisodes ---------- */
+const airingInfo = new Map();
+const followed = () => me.list.filter(a => (a.status === 'watching' || a.status === 'planned') && Number(a.id) > 0)
+  .sort((a, b) => (a.status === 'watching' ? 0 : 1) - (b.status === 'watching' ? 0 : 1) || (b.addedAt || 0) - (a.addedAt || 0))
+  .slice(0, 150).map(a => Number(a.id));
+async function refreshAiring() {
+  const ids = followed(), found = [];
+  for (let i = 0; i < ids.length; i += 50) found.push(...await API.byIds(ids.slice(i, i + 50)));
+  found.forEach(m => airingInfo.set(m.id, m));
+  return found;
+}
+/* épisodes déjà diffusés et pas encore vus, pour une série en cours de diffusion */
+function newEpisodes(a) {
+  const m = airingInfo.get(Number(a.id));
+  if (a.status !== 'watching' || !m?.next) return 0;
+  return Math.max(0, m.next.episode - 1 - (Number(a.watchedEps) || 0));
+}
+
+/* ---------- activité sur mes publications ----------
+   Firestore ne date pas les j'aime : on retient sur l'appareil ce qui a déjà été vu. */
+const seenKey = () => 'kakusu_seen_' + me.uid;
+const interactions = p => {
+  const others = l => (Array.isArray(l) ? l : []).filter(u => u !== me.uid);
+  return { l: others(p.likes), r: others(p.reposts), c: Number(p.commentsCount) || 0 };
+};
+const myPosts = () => allPosts().filter(p => p.authorUid === me.uid);
+function readSeen() {
+  try { const v = JSON.parse(store.get(seenKey(), 'null')); return v && typeof v === 'object' ? v : null; } catch { return null; }
+}
+const writeSeen = v => store.set(seenKey(), JSON.stringify(v));
+function activity() {
+  if (!me.uid || !social.chunks[0]) return [];
+  let seen = readSeen();
+  // première visite sur cet appareil : l'existant n'est pas signalé comme nouveau
+  if (!seen) { seen = Object.fromEntries(myPosts().map(p => [p.id, interactions(p)])); writeSeen(seen); }
+  return myPosts().map(p => {
+    const now = interactions(p), old = seen[p.id] || {};
+    const newLikes = now.l.filter(u => !old.l?.includes(u)), newReposts = now.r.filter(u => !old.r?.includes(u));
+    const newComments = Math.max(0, now.c - (old.c || 0));
+    return { p, ...now, newLikes, newReposts, newComments, fresh: newLikes.length + newReposts.length + newComments };
+  }).filter(x => x.l.length || x.r.length || x.c).sort((a, b) => (b.fresh > 0) - (a.fresh > 0) || b.p.createdAt - a.p.createdAt);
+}
+const freshCount = () => activity().filter(x => x.fresh).length;
+function markSeen(id) {
+  if (!social.chunks[0]) return;
+  const seen = readSeen() || {};
+  myPosts().filter(p => !id || p.id === id).forEach(p => { seen[p.id] = interactions(p); });
+  writeSeen(seen);
+}
+/* mes propres réponses ne doivent pas compter comme une nouveauté */
+function countOwnComment(post, delta) {
+  if (!post || post.authorUid !== me.uid) return;
+  const seen = readSeen(); if (!seen) return;
+  const old = seen[post.id] || { l: [], r: [], c: 0 };
+  seen[post.id] = { ...old, c: Math.max(0, (old.c || 0) + delta) };
+  writeSeen(seen);
+}
+const pseudoOf = uid => me.friends.find(f => f.uid === uid)?.pseudo || social.friendData.get(uid)?.pseudo || '';
+function who(uids) {
+  const names = uids.map(pseudoOf).filter(Boolean).map(n => '@' + n), others = uids.length - names.length;
+  const shown = names.slice(0, 3), rest = names.length - shown.length + others;
+  if (!shown.length) return plural(uids.length, 'personne');
+  return shown.join(', ') + (rest ? ` et ${plural(rest, 'autre')}` : '');
+}
+function viewActivity(root) {
+  loadFriends();
+  const highlight = new Set();
+  put(root, html`<div class="posts activity" id="activity"></div>`);
+  const paint = () => {
+    const box = $('#activity', root), items = activity();
+    items.forEach(x => { if (x.fresh) highlight.add(x.p.id); });
+    put(box, !social.chunks[0] ? html`<div class="spin"></div>` : items.length ? items.map(x => {
+      const a = x.p.kind === 'repost' ? x.p.repostOf?.anime : x.p.anime;
+      return html`<a class="tile ${highlight.has(x.p.id) ? 'fresh' : ''}" href="#friends/post/${x.p.id}">${a ? html`<img class="thumb" src="${imgUrl(a.cover)}" alt="">` : avatar(me.profile, me.pseudo)}<span class="grow">
+        <h3 class="clip">${x.p.text && !x.p.spoiler ? x.p.text : a?.title || 'Ta publication'}</h3>
+        ${x.l.length > 0 && html`<span class="small act-line">${icon('heart')} ${who(x.l)}</span>`}
+        ${x.r.length > 0 && html`<span class="small act-line">${icon('repost')} ${who(x.r)}</span>`}
+        ${x.c > 0 && html`<span class="small act-line">${icon('reply')} ${plural(x.c, 'commentaire')}</span>`}
+        <span class="small muted">Publié ${Date.now() - x.p.createdAt < 60000 ? '' : 'il y a '}${ago(x.p.createdAt)}</span></span>${highlight.has(x.p.id) && html`<span class="pill new">Nouveau</span>`}</a>`;
+    }) : emptyBox('Aucune activité pour le moment', 'Les j’aime, commentaires et reposts sur tes publications apparaîtront ici.', html`<a class="btn primary" href="#friends">Publier quelque chose</a>`));
+    if (items.some(x => x.fresh) && document.visibilityState === 'visible') { markSeen(); updateChrome(); }
+  };
+  paint();
+  return { on: { posts: paint, friends: paint } };
+}
+
+/* ---------- calendrier ---------- */
+const icsText = s => String(s).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, '\\$&');
+const icsDate = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+/* les lignes d'un fichier .ics ne doivent pas dépasser 75 octets */
+function icsFold(line) {
+  const enc = new TextEncoder(); let out = '', size = 0;
+  for (const ch of line) { const n = enc.encode(ch).length; if (size + n > 74) { out += '\r\n '; size = 1; } out += ch; size += n; }
+  return out;
+}
+function buildCalendar(events) {
+  const now = icsDate(Date.now());
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kakusu//Sorties//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Kakusu'];
+  for (const e of events) {
+    lines.push('BEGIN:VEVENT', `UID:kakusu-${e.id}-${e.episode}@kakusu`, `DTSTAMP:${now}`, `DTSTART:${icsDate(e.at * 1000)}`, `DURATION:PT${e.duration || 24}M`,
+      `SUMMARY:${icsText(`${e.title} · épisode ${e.episode}`)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(e.title)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+ACTIONS.ics = async t => {
+  const ids = followed();
+  if (!ids.length) return toast('Ajoute des animés « En cours » ou « À voir » à ta liste');
+  t.disabled = true;
+  try {
+    const events = (await API.upcoming(ids)).map(r => { const a = entry(r.mediaId); return a && { id: r.mediaId, episode: r.episode, at: r.airingAt, title: str(a.title) || 'Animé', duration: airingInfo.get(r.mediaId)?.duration }; }).filter(Boolean);
+    if (!events.length) return toast('Aucune sortie annoncée pour ta liste');
+    const m = modal('Ajouter à mon calendrier', html`<p>${plural(events.length, 'sortie annoncée', 'sorties annoncées')} pour ${plural(new Set(events.map(e => e.id)).size, 'animé')}.</p><p class="muted small">Ouvre le fichier téléchargé avec ton application calendrier. Il ne se met pas à jour tout seul : reviens le télécharger de temps en temps.</p><button class="btn primary" id="icsgo">${icon('cal')} Télécharger le fichier</button>`);
+    $('#icsgo', m.el).onclick = () => download(buildCalendar(events), 'kakusu-sorties.ics', 'text/calendar;charset=utf-8');
+  } catch (e) { toast(e.message, 'err'); }
+  finally { t.disabled = false; }
+};
+
+/* ---------- mot de passe ---------- */
+ACTIONS.password = () => {
+  const m = modal('Changer mon mot de passe', html`<form class="col" id="pwform" novalidate>
+    <input type="text" autocomplete="username" value="${me.pseudo}" hidden>
+    <label class="lbl">Mot de passe actuel<input class="field" type="password" id="pw-old" autocomplete="current-password"></label>
+    <label class="lbl">Nouveau mot de passe<input class="field" type="password" id="pw-new" autocomplete="new-password"></label>
+    <label class="lbl">Confirmer le nouveau<input class="field" type="password" id="pw-new2" autocomplete="new-password"></label>
+    <p class="muted small">Il n’y a pas de récupération de mot de passe : note-le bien.</p>
+    <p class="error" id="pw-error" role="alert"></p><button class="btn primary" type="submit">Changer</button></form>`);
+  $('#pwform', m.el).onsubmit = async e => {
+    e.preventDefault();
+    const [old, next, again] = ['#pw-old', '#pw-new', '#pw-new2'].map(s => $(s, m.el).value);
+    const error = $('#pw-error', m.el), button = $('[type=submit]', m.el);
+    error.textContent = !old || !next ? 'Remplis tous les champs.' : next.length < 6 ? 'Au moins 6 caractères.' : next !== again ? 'Les mots de passe sont différents.' : '';
+    if (error.textContent) return;
+    button.disabled = true;
+    try {
+      const user = auth.currentUser;
+      await AUTH.reauthenticateWithCredential(user, AUTH.EmailAuthProvider.credential(user.email, old));
+      await AUTH.updatePassword(user, next);
+      m.close(); toast('Mot de passe changé', 'ok');
+    } catch (err) {
+      const messages = { 'auth/wrong-password': 'Mot de passe actuel incorrect.', 'auth/invalid-credential': 'Mot de passe actuel incorrect.', 'auth/too-many-requests': 'Trop de tentatives, réessaie plus tard.', 'auth/weak-password': 'Mot de passe trop faible.', 'auth/network-request-failed': 'Pas de connexion.' };
+      error.textContent = messages[err.code] || err.message; button.disabled = false;
+    }
+  };
+};
+
+/* ---------- carte de profil à partager ---------- */
+function drawCard() {
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), accent = accentOf(me.profile), s = statsOf(me.list);
+  const font = (size, weight = 500) => { g.font = `${weight} ${size}px Inter, system-ui, sans-serif`; };
+  const fit = (text, max) => { let t = String(text); if (g.measureText(t).width <= max) return t; const chars = [...t]; while (chars.length && g.measureText(chars.join('') + '…').width > max) chars.pop(); return chars.join('') + '…'; };
+  const box = (x, y, w, h, r, color) => { g.fillStyle = color; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
+  const write = (text, x, y, size, weight, color, max = W - x - 80) => { font(size, weight); g.fillStyle = color; g.fillText(fit(text, max), x, y); };
+  box(0, 0, W, H, 0, '#0c0e14'); box(0, 0, W, 18, 0, accent);
+  box(80, 90, 90, 90, 24, accent); g.textAlign = 'center'; write(me.profile.emoji || 'K', 125, 153, 48, 800, '#fff', 90); g.textAlign = 'left';
+  write('@' + me.pseudo, 200, 135, 52, 800, '#fff');
+  write(`Niveau ${s.level} · ${s.title}`, 200, 180, 30, 500, '#9aa2b8');
+  box(80, 225, W - 160, 14, 7, '#232838'); box(80, 225, Math.max(14, (W - 160) * s.xpPct / 100), 14, 7, accent);
+  const tiles = [[s.total, 'titres'], [s.completed, 'terminés'], [s.eps.toLocaleString('fr-FR'), 'épisodes vus'], [hours(s.mins), 'de visionnage'], [s.watching, 'en cours'], [s.avg ? s.avg.toFixed(1).replace('.', ',') + ' / 5' : '—', 'note moyenne']];
+  tiles.forEach(([v, l], i) => {
+    const x = 80 + (i % 3) * 313, y = 285 + Math.floor(i / 3) * 175;
+    box(x, y, 294, 155, 22, '#161a25'); g.textAlign = 'center';
+    write(v, x + 147, y + 78, 52, 800, '#fff', 270); write(l, x + 147, y + 122, 26, 500, '#9aa2b8', 270); g.textAlign = 'left';
+  });
+  write('Genres favoris', 80, 715, 34, 700, '#fff');
+  const max = s.genres[0]?.[1] || 1;
+  s.genres.slice(0, 3).forEach(([name, n], i) => { const y = 765 + i * 55; write(genre(name), 80, y + 8, 28, 500, '#c8cddd', 270); box(380, y - 10, 620, 18, 9, '#232838'); box(380, y - 10, 620 * n / max, 18, 9, accent); });
+  write('Mon top', 80, 975, 34, 700, '#fff');
+  const top = (Array.isArray(me.profile.top3) ? me.profile.top3 : []).filter(a => a && a.id);
+  const best = top.length ? top : me.list.filter(a => a.rating > 0).sort((a, b) => b.rating - a.rating);
+  if (!best.length) write('Pas encore de favoris', 80, 1035, 30, 500, '#9aa2b8');
+  best.slice(0, 3).forEach((a, i) => { const y = 1005 + i * 82; box(80, y, 62, 62, 16, i ? '#161a25' : accent); g.textAlign = 'center'; write(i + 1, 111, y + 43, 32, 800, '#fff', 60); g.textAlign = 'left'; write(str(a.title), 170, y + 43, 34, 600, '#fff'); });
+  write('Kakusu', 80, H - 55, 32, 800, accent);
+  return c;
+}
+ACTIONS.sharecard = async () => {
+  try { await document.fonts?.ready; } catch { /* police par défaut */ }
+  const canvas = drawCard(), data = canvas.toDataURL('image/png'), name = `kakusu-${me.pseudo}.png`;
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  const file = blob && new File([blob], name, { type: 'image/png' });
+  const canShare = !!(file && navigator.canShare?.({ files: [file] }));
+  const m = modal('Ma carte', html`<img class="sharecard" src="${data}" alt="Carte de profil de @${me.pseudo}"><div class="row flow">${canShare && html`<button class="btn primary grow" id="card-share">Partager</button>`}<button class="btn grow ${canShare ? '' : 'primary'}" id="card-save">Télécharger l’image</button></div>`);
+  $('#card-save', m.el).onclick = () => download(blob, name, 'image/png');
+  const share = $('#card-share', m.el);
+  if (share) share.onclick = () => navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') toast('Partage impossible', 'err'); });
+};
 
 /* =====================================================================
    9. CONNEXION ET DÉMARRAGE
